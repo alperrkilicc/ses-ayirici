@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="tr" class="dark">
 <head>
@@ -13,8 +12,8 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#020617">
     
-    <!-- Dinamik PWA Manifest ve İkon (Tek Dosya Uyumlu) -->
-    <link id="manifestLink" rel="manifest">
+    <!-- Gerçek Manifest Dosyası Bağlantısı -->
+    <link rel="manifest" href="./manifest.json">
     <link id="appleTouchIcon" rel="apple-touch-icon">
 
     <!-- Tailwind CSS -->
@@ -228,6 +227,16 @@
 
                     <button id="downloadAllZipBtn" class="hidden col-span-2 justify-center px-4 py-3 sm:py-2 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 transition-all flex items-center gap-1.5 active:scale-95">
                         <i data-lucide="archive" class="w-4 h-4"></i>
+                        Tümünü ZIP İndir
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dosya Listesi Konteyneri -->
+            <div id="fileListContainer" class="flex flex-col gap-3"></div>
+        </div>
+    </main>
+
     <!-- Ana Ekrana Ekleme Rehberi Modalı (iOS & Android Tam Ekran Kurulum) -->
     <div id="installModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -309,51 +318,15 @@
         // İkonları Başlat
         lucide.createIcons();
 
-        // PWA Manifest, Service Worker ve Tam Ekran (Standalone) Kurulum Motoru
+        // Gerçek Service Worker Kaydı (Android Tam Ekran Uygulama Kurulumu İçin)
         (function setupPWA() {
             const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#a855f7"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#g)"/><path d="M352 144v176a48 48 0 1 1-32-45.3V192l-128 32v128a48 48 0 1 1-32-45.3V176l192-48z" fill="#ffffff"/></svg>`;
-            const iconUrl = 'data:image/svg+xml;base64,' + btoa(svgIcon);
-            
-            document.getElementById('appleTouchIcon').href = iconUrl;
+            document.getElementById('appleTouchIcon').href = 'data:image/svg+xml;base64,' + btoa(svgIcon);
 
-            // Geçerli sayfa URL'sini start_url ve scope olarak kullan (Android WebAPK gereksinimi)
-            const currentUrl = window.location.href.split('#')[0];
-
-            const manifest = {
-                id: "audioextract-pro-pwa",
-                name: "AudioExtract Pro",
-                short_name: "AudioExtract",
-                description: "Videolardan saniyeler içinde ses ayıran tam ekran mobil uygulama.",
-                start_url: currentUrl,
-                scope: "./",
-                display: "standalone",
-                orientation: "portrait-primary",
-                background_color: "#020617",
-                theme_color: "#020617",
-                icons: [
-                    { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any" },
-                    { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
-                ]
-            };
-
-            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-            document.getElementById('manifestLink').href = URL.createObjectURL(manifestBlob);
-
-            // Android Chrome'un "Uygulamayı Yükle" (WebAPK) özelliğini tetiklemek için Inline Service Worker kaydı
-            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
-                const swCode = `
-                    self.addEventListener('install', (e) => self.skipWaiting());
-                    self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
-                    self.addEventListener('fetch', (e) => {
-                        e.respondWith(fetch(e.request).catch(() => new Response('Çevrimdışı mod aktif')));
-                    });
-                `;
-                const swBlob = new Blob([swCode], { type: 'application/javascript' });
-                const swUrl = URL.createObjectURL(swBlob);
-                navigator.serviceWorker.register(swUrl).catch(() => {});
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
             }
 
-            // Eğer uygulama zaten tam ekran (standalone) modunda açıldıysa "Ana Ekrana Ekle" butonunu gizle
             if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
                 const installBtn = document.getElementById('installAppBtn');
                 if (installBtn) installBtn.classList.add('hidden');
@@ -972,4 +945,3 @@
     </script>
 </body>
 </html>
-```
