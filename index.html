@@ -1,0 +1,975 @@
+```html
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AudioExtract Pro - Videodan Ses Ayırıcı</title>
+    
+    <!-- Mobil Ana Ekrana Ekleme (PWA / Web App) Meta Etiketleri -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="AudioExtract">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#020617">
+    
+    <!-- Dinamik PWA Manifest ve İkon (Tek Dosya Uyumlu) -->
+    <link id="manifestLink" rel="manifest">
+    <link id="appleTouchIcon" rel="apple-touch-icon">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- LameJS for MP3 Encoding -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+    <!-- JSZip for Batch Download -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Özel Kaydırma Çubuğu */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.4);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.7);
+        }
+        .drag-active {
+            border-color: #6366f1 !important;
+            background-color: rgba(99, 102, 241, 0.1) !important;
+            transform: scale(1.01);
+        }
+        /* Mobil Çentik (Safe Area) ve Dokunmatik İyileştirmeleri */
+        body {
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white pb-20 sm:pb-6">
+
+    <!-- Üst Menü / Header -->
+    <header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-purple-500 flex items-center justify-center shadow-lg shadow-brand-500/20">
+                    <i data-lucide="music" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg tracking-tight text-white">AudioExtract <span class="text-brand-500">Pro</span></h1>
+                    <p class="text-xs text-slate-400 hidden sm:block">Kurulumsuz, Tarayıcı Tabanlı Toplu Ses Ayırıcı</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <!-- Ana Ekrana Ekle / Yükle Butonu -->
+                <button id="installAppBtn" onclick="openInstallModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-brand-600/20 hover:bg-brand-600/30 text-brand-300 border border-brand-500/30 transition-all active:scale-95">
+                    <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                    <span>Ana Ekrana Ekle</span>
+                </button>
+                <span class="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    %100 Yerel
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Ana İçerik -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 flex flex-col gap-5 sm:gap-6">
+
+        <!-- Bildirim Mesaj Alanı -->
+        <div id="notificationBox" class="hidden rounded-xl p-4 border flex items-center justify-between transition-all duration-300">
+            <div class="flex items-center gap-3">
+                <i id="notifIcon" data-lucide="info" class="w-5 h-5 shrink-0"></i>
+                <span id="notifMessage" class="text-sm font-medium"></span>
+            </div>
+            <button onclick="hideNotification()" class="text-slate-400 hover:text-white p-1">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Üst Kontrol Paneli ve Sürükle-Bırak Alanı -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Sol Taraf: Sürükle-Bırak Yükleme Alanı (2 Kolon) -->
+            <div class="lg:col-span-2 flex flex-col">
+                <div id="dropZone" onclick="document.getElementById('fileInput').click()" class="flex-1 border-2 border-dashed border-slate-700 hover:border-brand-500/70 active:border-brand-500 bg-slate-900/40 rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center transition-all duration-200 cursor-pointer group min-h-[200px] sm:min-h-[240px]">
+                    <input type="file" id="fileInput" multiple accept="video/*,audio/*" class="hidden">
+                    
+                    <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-800 group-hover:bg-brand-500/20 text-slate-400 group-hover:text-brand-400 flex items-center justify-center mb-3 sm:mb-4 transition-colors">
+                        <i data-lucide="upload-cloud" class="w-7 h-7 sm:w-8 sm:h-8"></i>
+                    </div>
+                    
+                    <h2 class="text-base sm:text-lg font-semibold text-white mb-1">Galeriden Video Seçin veya Sürükleyin</h2>
+                    <p class="text-xs sm:text-sm text-slate-400 max-w-md mb-4 sm:mb-5">
+                        Telefon galerinizdeki videoları (MP4, MOV, MKV, WEBM) seçerek anında sesini ayırabilirsiniz.
+                    </p>
+                    
+                    <button type="button" class="w-full sm:w-auto justify-center px-6 py-3.5 sm:py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 active:scale-95 text-white font-medium text-sm shadow-lg shadow-brand-600/25 transition-all flex items-center gap-2">
+                        <i data-lucide="folder-plus" class="w-5 h-5 sm:w-4 sm:h-4"></i>
+                        Galeriden / Dosyalardan Seç
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sağ Taraf: Çıktı Ayarları (1 Kolon) -->
+            <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between gap-5">
+                <div>
+                    <div class="flex items-center gap-2 mb-4 pb-3 border-b border-slate-800">
+                        <i data-lucide="sliders" class="w-5 h-5 text-brand-500"></i>
+                        <h3 class="font-semibold text-white">Çıktı Ayarları</h3>
+                    </div>
+
+                    <div class="space-y-4">
+                        <!-- Format Seçimi -->
+                        <div>
+                            <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">Ses Formatı</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" data-format="mp3" class="format-btn active py-3 sm:py-2 px-3 rounded-xl text-sm font-medium border border-brand-500 bg-brand-500/20 text-white transition-all active:scale-95">
+                                    MP3
+                                </button>
+                                <button type="button" data-format="wav" class="format-btn py-3 sm:py-2 px-3 rounded-xl text-sm font-medium border border-slate-700 bg-slate-800/50 text-slate-300 hover:border-slate-600 transition-all active:scale-95">
+                                    WAV
+                                </button>
+                                <button type="button" data-format="ogg" class="format-btn py-3 sm:py-2 px-3 rounded-xl text-sm font-medium border border-slate-700 bg-slate-800/50 text-slate-300 hover:border-slate-600 transition-all active:scale-95">
+                                    OGG
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Kalite / Bitrate Seçimi (MP3 ve OGG için) -->
+                        <div id="bitrateContainer">
+                            <label for="bitrateSelect" class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">Ses Kalitesi (Bitrate)</label>
+                            <select id="bitrateSelect" class="w-full bg-slate-800 border border-slate-700 text-white text-sm rounded-xl px-3.5 py-3 sm:py-2.5 focus:outline-none focus:border-brand-500">
+                                <option value="320">320 kbps (Stüdyo Kalitesi)</option>
+                                <option value="192" selected>192 kbps (Yüksek Kalite - Önerilen)</option>
+                                <option value="128">128 kbps (Standart Kalite)</option>
+                                <option value="96">96 kbps (Düşük Boyut)</option>
+                            </select>
+                        </div>
+
+                        <!-- Kanal Seçimi -->
+                        <div>
+                            <label for="channelSelect" class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">Ses Kanalı</label>
+                            <select id="channelSelect" class="w-full bg-slate-800 border border-slate-700 text-white text-sm rounded-xl px-3.5 py-3 sm:py-2.5 focus:outline-none focus:border-brand-500">
+                                <option value="stereo" selected>Stereo (Çift Kanal - Orijinal)</option>
+                                <option value="mono">Mono (Tek Kanal - Podcast/Ses)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bilgi Notu -->
+                <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-700/50 flex items-start gap-2.5">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        Dosyalarınız sunucuya yüklenmez. Tüm işlemler bilgisayarınızın işlemcisi kullanılarak tarayıcıda gerçekleşir.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- İşlem Listesi ve Toplu Kontroller -->
+        <div id="queueSection" class="hidden flex-col gap-4 bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
+            
+            <!-- Liste Üst Bar -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <h3 class="font-semibold text-white text-lg">İşlem Kuyruğu</h3>
+                    <span id="fileCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+                        0 Dosya
+                    </span>
+                </div>
+
+                <!-- Toplu İşlem Butonları -->
+                <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
+                    <button id="clearAllBtn" class="justify-center px-3.5 py-3 sm:py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-400 border border-slate-700 hover:border-rose-500/30 transition-all flex items-center gap-1.5 active:scale-95">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        Listeyi Temizle
+                    </button>
+                    
+                    <button id="convertAllBtn" class="justify-center px-4 py-3 sm:py-2 rounded-xl text-xs font-medium bg-brand-600 hover:bg-brand-500 text-white shadow-lg shadow-brand-600/20 transition-all flex items-center gap-1.5 active:scale-95">
+                        <i data-lucide="play" class="w-4 h-4"></i>
+                        Tümünü Dönüştür
+                    </button>
+
+                    <button id="downloadAllZipBtn" class="hidden col-span-2 justify-center px-4 py-3 sm:py-2 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 transition-all flex items-center gap-1.5 active:scale-95">
+                        <i data-lucide="archive" class="w-4 h-4"></i>
+    <!-- Ana Ekrana Ekleme Rehberi Modalı (iOS & Android Tam Ekran Kurulum) -->
+    <div id="installModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-600/20 text-brand-400 flex items-center justify-center">
+                        <i data-lucide="smartphone" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-white">Tam Ekran Uygulama Kurulumu</h3>
+                        <p class="text-[11px] text-slate-400">Tarayıcı çubuğu olmadan tam ekran kullanım</p>
+                    </div>
+                </div>
+                <button onclick="closeInstallModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="py-4 space-y-4 text-sm text-slate-300">
+                <!-- Yerel Dosya (file://) Uyarısı -->
+                <div id="localFileWarning" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 space-y-2">
+                    <div class="font-semibold text-amber-300 flex items-center gap-2 text-xs">
+                        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+                        Neden Chrome İle Açılıyor?
+                    </div>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        Şu anda dosyayı telefon hafızasından (<code class="bg-slate-800 px-1 rounded">file://</code>) açıyorsunuz. Android güvenlik kuralları gereği yerel HTML dosyaları tam ekran uygulama olarak kurulmaz, Chrome kısayolu olarak eklenir.
+                    </p>
+                    <p class="text-xs text-emerald-300 font-medium leading-relaxed">
+                        Çözüm: Bu HTML dosyasını ücretsiz <strong>app.netlify.com/drop</strong> adresine sürükleyip bırakın. Oluşan <strong>https://</strong> linkini telefondan açıp "Uygulamayı Yükle" dediğinizde gerçek tam ekran uygulama olarak kurulacaktır!
+                    </p>
+                </div>
+
+                <!-- Doğrudan Kurulum Butonu (Android Chrome desteklediğinde aktif olur) -->
+                <button id="nativeInstallBtn" class="hidden w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-purple-600 hover:from-brand-500 hover:to-purple-500 text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-brand-600/30 transition-all active:scale-95">
+                    <i data-lucide="download" class="w-5 h-5"></i>
+                    Tam Ekran Uygulama Olarak Yükle
+                </button>
+
+                <!-- Android / Chrome Talimatı -->
+                <div class="bg-slate-800/60 border border-slate-700/60 rounded-xl p-3.5 space-y-2">
+                    <div class="font-semibold text-white flex items-center gap-2 text-xs uppercase tracking-wider">
+                        <i data-lucide="chrome" class="w-4 h-4 text-emerald-400"></i>
+                        Android (Chrome) Tam Ekran Kurulum:
+                    </div>
+                    <ol class="list-decimal list-inside text-xs text-slate-300 space-y-1.5">
+                        <li>Sayfayı bir <strong>https://</strong> adresinden (örn. Netlify Drop) açın.</li>
+                        <li>Sağ üstteki <strong>Üç Nokta (⋮)</strong> menüsüne dokunun.</li>
+                        <li><strong>"Uygulamayı yükle"</strong> (<em>Ana ekrana ekle</em> değil, <em>Uygulamayı yükle</em>) seçeneğine dokunun.</li>
+                    </ol>
+                </div>
+
+                <!-- iPhone / Safari Talimatı -->
+                <div class="bg-slate-800/60 border border-slate-700/60 rounded-xl p-3.5 space-y-2">
+                    <div class="font-semibold text-white flex items-center gap-2 text-xs uppercase tracking-wider">
+                        <i data-lucide="compass" class="w-4 h-4 text-sky-400"></i>
+                        iPhone (Safari) Tam Ekran Kurulum:
+                    </div>
+                    <ol class="list-decimal list-inside text-xs text-slate-300 space-y-1.5">
+                        <li>Alt ortadaki <strong>Paylaş</strong> <span class="inline-block px-1.5 py-0.5 bg-slate-700 rounded text-white">⍐</span> simgesine dokunun.</li>
+                        <li><strong>"Ana Ekrana Ekle"</strong> seçeneğine dokunup onaylayın.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <button onclick="closeInstallModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition-colors">
+                Kapat
+            </button>
+        </div>
+    </div>
+
+    <!-- Alt Bilgi -->
+    <footer class="border-t border-slate-800/60 py-6 text-center text-xs text-slate-500">
+        <p>Web Audio API & LameJS teknolojileri ile güçlendirilmiştir. İnternet bağlantısı olmadan da çalışabilir.</p>
+    </footer>
+
+    <!-- Uygulama Mantığı -->
+    <script>
+        // İkonları Başlat
+        lucide.createIcons();
+
+        // PWA Manifest, Service Worker ve Tam Ekran (Standalone) Kurulum Motoru
+        (function setupPWA() {
+            const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#a855f7"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#g)"/><path d="M352 144v176a48 48 0 1 1-32-45.3V192l-128 32v128a48 48 0 1 1-32-45.3V176l192-48z" fill="#ffffff"/></svg>`;
+            const iconUrl = 'data:image/svg+xml;base64,' + btoa(svgIcon);
+            
+            document.getElementById('appleTouchIcon').href = iconUrl;
+
+            // Geçerli sayfa URL'sini start_url ve scope olarak kullan (Android WebAPK gereksinimi)
+            const currentUrl = window.location.href.split('#')[0];
+
+            const manifest = {
+                id: "audioextract-pro-pwa",
+                name: "AudioExtract Pro",
+                short_name: "AudioExtract",
+                description: "Videolardan saniyeler içinde ses ayıran tam ekran mobil uygulama.",
+                start_url: currentUrl,
+                scope: "./",
+                display: "standalone",
+                orientation: "portrait-primary",
+                background_color: "#020617",
+                theme_color: "#020617",
+                icons: [
+                    { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any" },
+                    { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+                ]
+            };
+
+            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+            document.getElementById('manifestLink').href = URL.createObjectURL(manifestBlob);
+
+            // Android Chrome'un "Uygulamayı Yükle" (WebAPK) özelliğini tetiklemek için Inline Service Worker kaydı
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                const swCode = `
+                    self.addEventListener('install', (e) => self.skipWaiting());
+                    self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(fetch(e.request).catch(() => new Response('Çevrimdışı mod aktif')));
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(swBlob);
+                navigator.serviceWorker.register(swUrl).catch(() => {});
+            }
+
+            // Eğer uygulama zaten tam ekran (standalone) modunda açıldıysa "Ana Ekrana Ekle" butonunu gizle
+            if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+                const installBtn = document.getElementById('installAppBtn');
+                if (installBtn) installBtn.classList.add('hidden');
+            }
+        })();
+
+        // Android / Chrome Doğrudan Tam Ekran Uygulama Kurulum İstemi Yakalayıcı
+        let deferredPrompt;
+        const nativeInstallBtn = document.getElementById('nativeInstallBtn');
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            nativeInstallBtn.classList.remove('hidden');
+        });
+
+        nativeInstallBtn.addEventListener('click', async () => {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+                closeInstallModal();
+                showNotification('Tam ekran uygulama ana ekranınıza kuruldu!', 'success');
+            }
+            deferredPrompt = null;
+        });
+
+        function openInstallModal() {
+            const localWarning = document.getElementById('localFileWarning');
+            // Eğer sayfa telefon hafızasından (file://) açıldıysa kullanıcıyı bilgilendir
+            if (window.location.protocol === 'file:' || window.location.protocol === 'content:') {
+                localWarning.classList.remove('hidden');
+            } else {
+                localWarning.classList.add('hidden');
+            }
+            document.getElementById('installModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeInstallModal() {
+            document.getElementById('installModal').classList.add('hidden');
+        }
+
+        // Durum Yönetimi (State)
+        const state = {
+            files: [], // { id, file, name, size, status: 'pending'|'processing'|'done'|'error', progress, audioUrl, audioBlob, outputName, duration }
+            format: 'mp3',
+            bitrate: 192,
+            channels: 'stereo',
+            isProcessingBatch: false
+        };
+
+        // DOM Elementleri
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const formatBtns = document.querySelectorAll('.format-btn');
+        const bitrateSelect = document.getElementById('bitrateSelect');
+        const bitrateContainer = document.getElementById('bitrateContainer');
+        const channelSelect = document.getElementById('channelSelect');
+        const queueSection = document.getElementById('queueSection');
+        const fileListContainer = document.getElementById('fileListContainer');
+        const fileCountBadge = document.getElementById('fileCountBadge');
+        const convertAllBtn = document.getElementById('convertAllBtn');
+        const downloadAllZipBtn = document.getElementById('downloadAllZipBtn');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+
+        // Bildirim Gösterme Fonksiyonu
+        function showNotification(message, type = 'info') {
+            const box = document.getElementById('notificationBox');
+            const msgEl = document.getElementById('notifMessage');
+            const iconEl = document.getElementById('notifIcon');
+
+            box.className = 'rounded-xl p-4 border flex items-center justify-between transition-all duration-300 mb-2';
+            
+            if (type === 'error') {
+                box.classList.add('bg-rose-500/10', 'border-rose-500/30', 'text-rose-300');
+                iconEl.setAttribute('data-lucide', 'alert-circle');
+            } else if (type === 'success') {
+                box.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300');
+                iconEl.setAttribute('data-lucide', 'check-circle-2');
+            } else {
+                box.classList.add('bg-brand-500/10', 'border-brand-500/30', 'text-brand-300');
+                iconEl.setAttribute('data-lucide', 'info');
+            }
+
+            msgEl.textContent = message;
+            box.classList.remove('hidden');
+            lucide.createIcons();
+
+            setTimeout(() => {
+                hideNotification();
+            }, 5000);
+        }
+
+        function hideNotification() {
+            document.getElementById('notificationBox').classList.add('hidden');
+        }
+
+        // Format Boyutlandırma Yardımcısı
+        function formatBytes(bytes, decimals = 2) {
+            if (!+bytes) return '0 Bytes';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+        }
+
+        // Süre Formatlama (Saniye -> MM:SS)
+        function formatDuration(seconds) {
+            if (!seconds || isNaN(seconds)) return '00:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        // Ayar Seçicileri Dinleyicileri
+        formatBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                formatBtns.forEach(b => {
+                    b.classList.remove('active', 'border-brand-500', 'bg-brand-500/20', 'text-white');
+                    b.classList.add('border-slate-700', 'bg-slate-800/50', 'text-slate-300');
+                });
+                btn.classList.add('active', 'border-brand-500', 'bg-brand-500/20', 'text-white');
+                btn.classList.remove('border-slate-700', 'bg-slate-800/50', 'text-slate-300');
+                
+                state.format = btn.dataset.format;
+
+                // WAV kayıpsız olduğu için bitrate seçimine gerek yok
+                if (state.format === 'wav') {
+                    bitrateContainer.classList.add('opacity-50', 'pointer-events-none');
+                } else {
+                    bitrateContainer.classList.remove('opacity-50', 'pointer-events-none');
+                }
+            });
+        });
+
+        bitrateSelect.addEventListener('change', (e) => {
+            state.bitrate = parseInt(e.target.value);
+        });
+
+        channelSelect.addEventListener('change', (e) => {
+            state.channels = e.target.value;
+        });
+
+        // Sürükle-Bırak Olayları
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('drag-active'), false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('drag-active'), false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            handleFiles(dt.files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+            fileInput.value = ''; // Aynı dosyayı tekrar seçebilmek için sıfırla
+        });
+
+        // Dosyaları Kuyruğa Ekleme
+        function handleFiles(fileList) {
+            const newFiles = Array.from(fileList);
+            let addedCount = 0;
+
+            newFiles.forEach(file => {
+                // Video veya ses dosyası kontrolü
+                if (file.type.startsWith('video/') || file.type.startsWith('audio/') || file.name.match(/\.(mp4|mkv|avi|mov|webm|flv|wmv)$/i)) {
+                    const id = 'file_' + Math.random().toString(36).substr(2, 9);
+                    state.files.push({
+                        id,
+                        file,
+                        name: file.name,
+                        size: file.size,
+                        status: 'pending',
+                        progress: 0,
+                        audioUrl: null,
+                        audioBlob: null,
+                        outputName: '',
+                        duration: 0
+                    });
+                    addedCount++;
+                }
+            });
+
+            if (addedCount === 0 && newFiles.length > 0) {
+                showNotification('Lütfen geçerli video dosyaları (MP4, MKV, MOV, WEBM vb.) seçin.', 'error');
+                return;
+            }
+
+            if (addedCount > 0) {
+                renderQueue();
+                showNotification(`${addedCount} dosya kuyruğa eklendi.`, 'success');
+            }
+        }
+
+        // Kuyruk Arayüzünü Güncelleme
+        function renderQueue() {
+            if (state.files.length === 0) {
+                queueSection.classList.add('hidden');
+                queueSection.classList.remove('flex');
+                return;
+            }
+
+            queueSection.classList.remove('hidden');
+            queueSection.classList.add('flex');
+            fileCountBadge.textContent = `${state.files.length} Dosya`;
+
+            // Tamamlanan dosya sayısını kontrol et (ZIP butonu için)
+            const completedFiles = state.files.filter(f => f.status === 'done');
+            if (completedFiles.length > 1) {
+                downloadAllZipBtn.classList.remove('hidden');
+            } else {
+                downloadAllZipBtn.classList.add('hidden');
+            }
+
+            fileListContainer.innerHTML = '';
+
+            state.files.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 flex flex-col gap-3 transition-all';
+                
+                // Durum Rozeti ve Aksiyonlar
+                let statusBadge = '';
+                let actionArea = '';
+
+                if (item.status === 'pending') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-700 text-slate-300">Bekliyor</span>`;
+                    actionArea = `
+                        <button onclick="processSingleFile('${item.id}')" class="px-3.5 py-2 sm:py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 active:scale-95 text-white text-xs font-medium transition-all flex items-center gap-1.5">
+                            <i data-lucide="zap" class="w-3.5 h-3.5"></i> Ayır
+                        </button>
+                    `;
+                } else if (item.status === 'processing') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
+                        <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> %${item.progress}
+                    </span>`;
+                    actionArea = ``;
+                } else if (item.status === 'done') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                        <i data-lucide="check" class="w-3.5 h-3.5"></i> ${formatDuration(item.duration)}
+                    </span>`;
+                    actionArea = `
+                        <a href="${item.audioUrl}" download="${item.outputName}" class="px-3.5 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-medium transition-all flex items-center gap-1.5 shadow-sm">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> İndir
+                        </a>
+                    `;
+                } else if (item.status === 'error') {
+                    statusBadge = `<span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30">Hata</span>`;
+                    actionArea = `
+                        <button onclick="processSingleFile('${item.id}')" class="px-3.5 py-2 sm:py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium transition-colors">
+                            Tekrar
+                        </button>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0 text-brand-400">
+                                <i data-lucide="file-video" class="w-5 h-5"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h4 class="text-sm font-medium text-white truncate" title="${item.name}">${item.name}</h4>
+                                <p class="text-xs text-slate-400">${formatBytes(item.size)} ${item.outputName ? `→ <span class="text-brand-400 font-medium">${item.outputName}</span>` : ''}</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 shrink-0">
+                            ${statusBadge}
+                            ${actionArea}
+                            <button onclick="removeFile('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-700/50 transition-colors" title="Listeden Çıkar">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    ${item.status === 'processing' ? `
+                        <div class="w-full bg-slate-900 rounded-full h-1.5 overflow-hidden">
+                            <div class="bg-brand-500 h-1.5 rounded-full transition-all duration-300" style="width: ${item.progress}%"></div>
+                        </div>
+                    ` : ''}
+
+                    ${item.status === 'done' && item.audioUrl ? `
+                        <div class="pt-2 border-t border-slate-700/50">
+                            <audio controls src="${item.audioUrl}" class="w-full h-8 rounded-lg outline-none"></audio>
+                        </div>
+                    ` : ''}
+                `;
+
+                fileListContainer.appendChild(card);
+            });
+
+            lucide.createIcons();
+        }
+
+        // Dosyayı Listeden Silme
+        window.removeFile = function(id) {
+            const index = state.files.findIndex(f => f.id === id);
+            if (index > -1) {
+                if (state.files[index].audioUrl) {
+                    URL.revokeObjectURL(state.files[index].audioUrl);
+                }
+                state.files.splice(index, 1);
+                renderQueue();
+            }
+        };
+
+        // Tüm Listeyi Temizle
+        clearAllBtn.addEventListener('click', () => {
+            state.files.forEach(f => {
+                if (f.audioUrl) URL.revokeObjectURL(f.audioUrl);
+            });
+            state.files = [];
+            renderQueue();
+        });
+
+        // Tekil Dosya Dönüştürme
+        window.processSingleFile = async function(id) {
+            const item = state.files.find(f => f.id === id);
+            if (!item || item.status === 'processing') return;
+
+            await extractAudioFromVideo(item);
+        };
+
+        // Tüm Dosyaları Dönüştür (Toplu İşlem)
+        convertAllBtn.addEventListener('click', async () => {
+            if (state.isProcessingBatch) return;
+            
+            const pendingFiles = state.files.filter(f => f.status === 'pending' || f.status === 'error');
+            if (pendingFiles.length === 0) {
+                showNotification('Dönüştürülecek bekleyen dosya bulunmuyor.', 'info');
+                return;
+            }
+
+            state.isProcessingBatch = true;
+            convertAllBtn.disabled = true;
+            convertAllBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            for (const item of pendingFiles) {
+                // Eğer kullanıcı işlem sırasında dosyayı sildiyse atla
+                if (!state.files.find(f => f.id === item.id)) continue;
+                await extractAudioFromVideo(item);
+            }
+
+            state.isProcessingBatch = false;
+            convertAllBtn.disabled = false;
+            convertAllBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            showNotification('Tüm dosyaların ses ayırma işlemi tamamlandı!', 'success');
+        });
+
+        // ÇEKİRDEK SES AYIRMA MOTORU (Web Audio API + Encoder)
+        async function extractAudioFromVideo(item) {
+            item.status = 'processing';
+            item.progress = 10;
+            renderQueue();
+
+            try {
+                // 1. Dosyayı ArrayBuffer olarak oku
+                const arrayBuffer = await item.file.arrayBuffer();
+                item.progress = 30;
+                renderQueue();
+
+                // 2. Web Audio API ile ses verisini çöz (Decode)
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+                
+                item.duration = audioBuffer.duration;
+                item.progress = 60;
+                renderQueue();
+
+                // Kanal Ayarı (Mono veya Stereo)
+                const targetChannels = state.channels === 'mono' ? 1 : Math.min(2, audioBuffer.numberOfChannels);
+                const sampleRate = audioBuffer.sampleRate;
+
+                let outputBlob;
+                const baseName = item.name.replace(/\.[^/.]+$/, "");
+                const ext = state.format;
+                item.outputName = `${baseName}_ses.${ext}`;
+
+                // 3. Seçilen Formata Göre Kodlama (Encode)
+                if (state.format === 'wav') {
+                    outputBlob = encodeWAV(audioBuffer, targetChannels);
+                    item.progress = 95;
+                } else if (state.format === 'mp3') {
+                    outputBlob = await encodeMP3(audioBuffer, targetChannels, state.bitrate, (p) => {
+                        item.progress = 60 + Math.floor(p * 35);
+                        renderQueue();
+                    });
+                } else if (state.format === 'ogg') {
+                    // Tarayıcı MediaRecorder ile OGG/WebM ses kodlama veya yüksek uyumlu fallback
+                    outputBlob = await encodeOGG(audioBuffer, targetChannels, state.bitrate);
+                    item.progress = 95;
+                }
+
+                // 4. Sonucu Kaydet ve Arayüzü Güncelle
+                if (item.audioUrl) URL.revokeObjectURL(item.audioUrl);
+                item.audioBlob = outputBlob;
+                item.audioUrl = URL.createObjectURL(outputBlob);
+                item.status = 'done';
+                item.progress = 100;
+                
+                await audioCtx.close();
+                renderQueue();
+
+            } catch (error) {
+                console.error("Ses ayırma hatası:", error);
+                item.status = 'error';
+                renderQueue();
+                showNotification(`"${item.name}" işlenirken hata oluştu. Dosyada ses izi olmayabilir.`, 'error');
+            }
+        }
+
+        // WAV Kodlayıcı (Kayıpsız PCM)
+        function encodeWAV(audioBuffer, numChannels) {
+            const sampleRate = audioBuffer.sampleRate;
+            const length = audioBuffer.length * numChannels * 2;
+            const buffer = new ArrayBuffer(44 + length);
+            const view = new DataView(buffer);
+
+            // RIFF Header
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + length, true);
+            writeString(view, 8, 'WAVE');
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // PCM
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * numChannels * 2, true);
+            view.setUint16(32, numChannels * 2, true);
+            view.setUint16(34, 16, true); // 16-bit
+            writeString(view, 36, 'data');
+            view.setUint32(40, length, true);
+
+            // Ses verilerini yaz
+            const channels = [];
+            for (let i = 0; i < numChannels; i++) {
+                channels.push(audioBuffer.getChannelData(i));
+            }
+
+            let offset = 44;
+            for (let i = 0; i < audioBuffer.length; i++) {
+                for (let ch = 0; ch < numChannels; ch++) {
+                    let sample = channels[ch][i];
+                    // Mono istendiyse ve kaynak stereo ise kanalları birleştir
+                    if (numChannels === 1 && audioBuffer.numberOfChannels > 1) {
+                        sample = (audioBuffer.getChannelData(0)[i] + audioBuffer.getChannelData(1)[i]) * 0.5;
+                    }
+                    sample = Math.max(-1, Math.min(1, sample));
+                    view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+                    offset += 2;
+                }
+            }
+
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        // MP3 Kodlayıcı (LameJS - UI donmasını önlemek için parçalı işleme)
+        function encodeMP3(audioBuffer, numChannels, kbps, onProgress) {
+            return new Promise((resolve) => {
+                const sampleRate = audioBuffer.sampleRate;
+                const mp3encoder = new lamejs.Mp3Encoder(numChannels, sampleRate, kbps);
+                const mp3Data = [];
+
+                const left = audioBuffer.getChannelData(0);
+                const right = numChannels > 1 ? audioBuffer.getChannelData(1) : left;
+
+                const sampleBlockSize = 1152 * 10; // Her adımda işlenecek örnek sayısı
+                const totalSamples = left.length;
+                let offset = 0;
+
+                function processChunk() {
+                    const end = Math.min(offset + sampleBlockSize, totalSamples);
+                    const chunkLen = end - offset;
+                    
+                    const leftInt16 = new Int16Array(chunkLen);
+                    const rightInt16 = new Int16Array(chunkLen);
+
+                    for (let i = 0; i < chunkLen; i++) {
+                        let l = left[offset + i];
+                        let r = right[offset + i];
+
+                        if (numChannels === 1 && audioBuffer.numberOfChannels > 1) {
+                            l = (l + audioBuffer.getChannelData(1)[offset + i]) * 0.5;
+                        }
+
+                        leftInt16[i] = Math.max(-1, Math.min(1, l)) * 32767;
+                        if (numChannels > 1) {
+                            rightInt16[i] = Math.max(-1, Math.min(1, r)) * 32767;
+                        }
+                    }
+
+                    const mp3buf = numChannels === 1 
+                        ? mp3encoder.encodeBuffer(leftInt16) 
+                        : mp3encoder.encodeBuffer(leftInt16, rightInt16);
+
+                    if (mp3buf.length > 0) {
+                        mp3Data.push(mp3buf);
+                    }
+
+                    offset = end;
+                    onProgress(offset / totalSamples);
+
+                    if (offset < totalSamples) {
+                        setTimeout(processChunk, 0); // Tarayıcı arayüzüne nefes aldır
+                    } else {
+                        const finalBuf = mp3encoder.flush();
+                        if (finalBuf.length > 0) {
+                            mp3Data.push(finalBuf);
+                        }
+                        resolve(new Blob(mp3Data, { type: 'audio/mp3' }));
+                    }
+                }
+
+                processChunk();
+            });
+        }
+
+        // OGG Kodlayıcı (OfflineAudioContext & MediaRecorder)
+        async function encodeOGG(audioBuffer, numChannels, kbps) {
+            // Tarayıcı OGG Opus destekliyorsa kullan, desteklemiyorsa WAV fallback yap
+            const mimeType = MediaRecorder.isTypeSupported('audio/ogg; codecs=opus') 
+                ? 'audio/ogg; codecs=opus' 
+                : (MediaRecorder.isTypeSupported('audio/webm; codecs=opus') ? 'audio/webm; codecs=opus' : null);
+
+            if (!mimeType) {
+                // Safari vb. tarayıcılarda OGG encoder yoksa yüksek kaliteli WAV döndür
+                return encodeWAV(audioBuffer, numChannels);
+            }
+
+            const ctx = new AudioContext();
+            const source = ctx.createBufferSource();
+            source.buffer = audioBuffer;
+            
+            const dest = ctx.createMediaStreamDestination();
+            dest.channelCount = numChannels;
+            source.connect(dest);
+
+            const recorder = new MediaRecorder(dest.stream, {
+                mimeType: mimeType,
+                audioBitsPerSecond: kbps * 1000
+            });
+
+            const chunks = [];
+            return new Promise((resolve) => {
+                recorder.ondataavailable = e => {
+                    if (e.data.size > 0) chunks.push(e.data);
+                };
+                recorder.onstop = () => {
+                    ctx.close();
+                    resolve(new Blob(chunks, { type: 'audio/ogg' }));
+                };
+
+                recorder.start();
+                source.start(0);
+                source.onended = () => {
+                    recorder.stop();
+                };
+            });
+        }
+
+        // Toplu ZIP İndirme Özelliği
+        downloadAllZipBtn.addEventListener('click', async () => {
+            const completedFiles = state.files.filter(f => f.status === 'done' && f.audioBlob);
+            if (completedFiles.length === 0) return;
+
+            const originalText = downloadAllZipBtn.innerHTML;
+            downloadAllZipBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> ZIP Hazırlanıyor...`;
+            lucide.createIcons();
+
+            try {
+                const zip = new JSZip();
+                completedFiles.forEach(item => {
+                    zip.file(item.outputName, item.audioBlob);
+                });
+
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                const zipUrl = URL.createObjectURL(zipBlob);
+                
+                const a = document.createElement('a');
+                a.href = zipUrl;
+                a.download = `Ayrilan_Sesler_${new Date().toISOString().slice(0,10)}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(zipUrl);
+
+                showNotification('Tüm ses dosyaları ZIP olarak indirildi.', 'success');
+            } catch (err) {
+                showNotification('ZIP dosyası oluşturulurken bir hata meydana geldi.', 'error');
+            } finally {
+                downloadAllZipBtn.innerHTML = originalText;
+                lucide.createIcons();
+            }
+        });
+    </script>
+</body>
+</html>
+```
